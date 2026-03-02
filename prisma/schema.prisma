@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Table existante Sauve la planète
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("user")
+  createdAt    DateTime @default(now())
+}
+
+// Log des sessions quiz
+model QuizSession {
+  id          Int      @id @default(autoincrement())
+  nom         String
+  prenom      String
+  email       String   @default("")
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+  score       Float?
+  maxScore    Int?
+  pct         Int?
+  ipAddress   String   @default("")
+  userAgent   String   @default("")
+
+  @@map("quiz_session")
+}
