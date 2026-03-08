@@ -16,15 +16,14 @@ interface ChatMessage {
 
 function calcScore(answers: UserAnswer[]) {
   let total = 0
-  let perfect = 0
   answers.forEach(a => {
     const correct = a.selectedIds.filter(id => a.correctIds.includes(id)).length
     const wrong = a.selectedIds.filter(id => !a.correctIds.includes(id)).length
     const isPerfect = correct === a.correctIds.length && wrong === 0
-    if (isPerfect) { total += 1; perfect += 1 }
+    if (isPerfect) total += 1
     else if (correct > 0 && wrong === 0) total += 0.5
   })
-  return { total, perfect, max: answers.length }
+  return { total, max: answers.length }
 }
 
 function getEmoji(pct: number) {
@@ -41,6 +40,54 @@ function getMention(pct: number) {
   if (pct >= 50) return 'Bon niveau'
   if (pct >= 30) return 'Des progrès à faire'
   return 'Sujet à approfondir'
+}
+
+function openMistralWindow(messages: ChatMessage[]) {
+  const assistantMsgs = messages.filter(m => m.role === 'assistant')
+  if (!assistantMsgs.length) return
+
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>Analyse Mistral AI — Sauve la planète !</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0a0f; color: #e8e8f0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    padding: 2.5rem; line-height: 1.8; max-width: 860px; margin: 0 auto;
+  }
+  h1 { font-size: 1.5rem; font-weight: 800; color: #fff; margin-bottom: 0.25rem; }
+  .subtitle { color: #6b6b8a; font-size: 0.85rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #2a2a3d; }
+  .msg { margin-bottom: 2rem; padding: 1.5rem 2rem; border-radius: 1rem; }
+  .msg.user { background: #1a1a2e; border: 1px solid #2a2a3d; color: #9898b8; font-style: italic; font-size: 0.9rem; }
+  .msg.assistant { background: #12121a; border: 1px solid #3d3d5c; font-size: 0.95rem; }
+  .role { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; margin-bottom: 0.75rem; color: #6c63ff; }
+  .msg.user .role { color: #6b6b8a; }
+  strong { color: #a8f0c8; }
+  ul { margin: 0.5rem 0 0.5rem 1.5rem; }
+  li { margin-bottom: 0.3rem; }
+  @media print {
+    body { background: #fff; color: #111; }
+    .msg { border: 1px solid #ccc; }
+    strong { color: #1a6b3a; }
+  }
+</style>
+</head>
+<body>
+<h1>🤖 Analyse Mistral AI</h1>
+<p class="subtitle">Sauve la planète ! — Explications pédagogiques</p>
+${messages.map(m => `
+<div class="msg ${m.role}">
+  <div class="role">${m.role === 'assistant' ? 'Mistral AI' : 'Question'}</div>
+  <div>${m.content}</div>
+</div>`).join('')}
+</body>
+</html>`
+
+  const w = window.open('', '_blank', 'width=900,height=750,scrollbars=yes,resizable=yes')
+  if (w) { w.document.open(); w.document.write(html); w.document.close() }
 }
 
 export default function Summary({ answers, apiKey, onRestart, onScoreReady }: Props) {
@@ -70,7 +117,6 @@ ${answers.map((a, i) => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [chatMessages, loading])
 
-  // Enregistre le score dès l'affichage du bilan
   useEffect(() => {
     if (onScoreReady) onScoreReady(total, max, pct)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,7 +141,11 @@ ${answers.map((a, i) => {
         body: JSON.stringify({ messages: newMessages, quizContext }),
       })
       const data = await res.json()
-      setChatMessages(prev => [...prev, { role: 'assistant', content: data.content ?? `Erreur: ${data.error}` }])
+      const reply = data.content ?? `Erreur: ${data.error}`
+      const updated = [...newMessages, { role: 'assistant' as const, content: reply }]
+      setChatMessages(updated)
+      // Ouvre automatiquement la fenêtre à la première réponse
+      if (isAuto) openMistralWindow(updated)
     } catch {
       setChatMessages(prev => [...prev, { role: 'assistant', content: "Impossible de contacter l'API Mistral." }])
     } finally {
@@ -155,30 +205,40 @@ ${answers.map((a, i) => {
         })}
       </div>
 
-      {/* Chatbot Mistral — affiché seulement si clé disponible */}
+      {/* Chatbot Mistral */}
       {hasMistral ? (
         <div className="chatbot-section">
-          <div className="chatbot-title">
-            <span className="dot" />
-            Assistant Mistral AI — Explications pédagogiques
+          <div className="chatbot-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span className="dot" />
+              Assistant Mistral AI
+            </span>
+            {chatMessages.some(m => m.role === 'assistant') && (
+              <button onClick={() => openMistralWindow(chatMessages)} style={{
+                fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: '0.75rem',
+                padding: '0.35rem 0.9rem', borderRadius: 999,
+                border: '1.5px solid #6c63ff', background: 'transparent',
+                color: '#6c63ff', cursor: 'pointer',
+              }}>
+                ↗ Ouvrir dans une fenêtre
+              </button>
+            )}
           </div>
           <div className="chat-messages">
             {chatMessages.map((msg, i) => (
-              <div key={i} className={`chat-msg ${msg.role}`}>{msg.content}</div>
+              <div key={i} className={`chat-msg ${msg.role}`}
+                {...(msg.role === 'assistant' ? { dangerouslySetInnerHTML: { __html: msg.content } } : { children: msg.content })}
+              />
             ))}
             {loading && <div className="chat-msg loading">Mistral prépare vos explications…</div>}
             <div ref={chatEndRef} />
           </div>
           <div className="chat-input-row">
-            <input
-              className="chat-input"
-              type="text"
+            <input className="chat-input" type="text"
               placeholder="Posez une question sur le climat…"
-              value={input}
-              onChange={e => setInput(e.target.value)}
+              value={input} onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSend()}
-              disabled={loading}
-            />
+              disabled={loading} />
             <button className="chat-send-btn" onClick={handleSend} disabled={loading || !input.trim()}>
               Envoyer
             </button>
@@ -197,9 +257,7 @@ ${answers.map((a, i) => {
         </div>
       )}
 
-      <button className="restart-btn" onClick={onRestart}>
-        ↩ Recommencer le quiz
-      </button>
+      <button className="restart-btn" onClick={onRestart}>↩ Recommencer le quiz</button>
     </div>
   )
 }

@@ -7,6 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Table ecovillage
+model UserEcovillage {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("user")
+  createdAt    DateTime @default(now())
+
+  @@map("user_ecovillage")
+}
+
 // Table existante Sauve la planète
 model User {
   id           Int      @id @default(autoincrement())
